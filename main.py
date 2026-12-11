@@ -4,7 +4,8 @@ import os
 def solve_maze(rows, R, C):
     # Padded flat grid: a wall border removes all bounds checks.
     W = C + 2
-    grid = bytearray(b"#" * (W * (R + 2)))
+    N = W * (R + 2)
+    grid = bytearray(b"#" * N)
     base = W + 1
     for row in rows:
         grid[base:base + C] = row
@@ -14,95 +15,125 @@ def solve_maze(rows, R, C):
     # Bidirectional BFS on the flat grid. Visited cells are marked in
     # place (1 from S, 2 from E); open cells ('.', 'S', 'E') are all
     # > 35 ('#'), so one comparison spots an unvisited neighbour.
-    # The two searches advance level by level, always expanding the
-    # shallower side (smaller frontier on a tie), so their depths
-    # never differ by more than one. A meeting can then only happen
-    # on the other side's current frontier, and the first meeting
-    # gives the optimum ds + de + 1 -- no distance array needed.
-    # This also ends unreachable mazes as soon as the smaller
-    # pocket around S or E is exhausted.
+    # Each round expands the smaller frontier (whole layers, iterated
+    # as lists), which keeps the explored region near-minimal on
+    # skewed mazes (rooms, pockets, dense walls). Exact depths live
+    # in dist (S side: depth+1, E side: -(depth+1)), so a meeting
+    # across an edge prices exactly at ds+1+e. A path not yet found
+    # must cross from a cell of depth >= ds to one of depth >= de,
+    # so once ds+de >= best no shorter path exists and best is the
+    # optimum; if a frontier empties, that side has exhausted its
+    # component and best (or -1) is final.
+    dist = [0] * N
     grid[s] = 1
     grid[e] = 2
-    qs = [s]
-    qe = [e]
-    append_s = qs.append
-    append_e = qe.append
-    hs = 0
-    he = 0
+    dist[s] = 1
+    dist[e] = -1
+    cs = [s]
+    ce = [e]
+    ns = []
+    ne = []
     ds = 0
     de = 0
-    while hs < len(qs) and he < len(qe):
-        if ds < de or (ds == de and len(qs) - hs <= len(qe) - he):
-            total = ds + de + 1
-            end = len(qs)
-            while hs < end:
-                p = qs[hs]
-                hs += 1
-                nb = p - 1
-                g = grid[nb]
-                if g > 35:
-                    grid[nb] = 1
-                    append_s(nb)
-                elif g == 2:
-                    return total
-                nb = p + 1
-                g = grid[nb]
-                if g > 35:
-                    grid[nb] = 1
-                    append_s(nb)
-                elif g == 2:
-                    return total
-                nb = p - W
-                g = grid[nb]
-                if g > 35:
-                    grid[nb] = 1
-                    append_s(nb)
-                elif g == 2:
-                    return total
-                nb = p + W
-                g = grid[nb]
-                if g > 35:
-                    grid[nb] = 1
-                    append_s(nb)
-                elif g == 2:
-                    return total
-            ds += 1
-        else:
-            total = ds + de + 1
-            end = len(qe)
-            while he < end:
-                p = qe[he]
-                he += 1
+    best = N + 1
+    while cs and ce:
+        if ds + de >= best:
+            return best
+        if len(ce) < len(cs):
+            nd = -(de + 2)
+            app = ne.append
+            for p in ce:
                 nb = p - 1
                 g = grid[nb]
                 if g > 35:
                     grid[nb] = 2
-                    append_e(nb)
+                    dist[nb] = nd
+                    app(nb)
                 elif g == 1:
-                    return total
+                    cand = de + dist[nb]
+                    if cand < best:
+                        best = cand
                 nb = p + 1
                 g = grid[nb]
                 if g > 35:
                     grid[nb] = 2
-                    append_e(nb)
+                    dist[nb] = nd
+                    app(nb)
                 elif g == 1:
-                    return total
+                    cand = de + dist[nb]
+                    if cand < best:
+                        best = cand
                 nb = p - W
                 g = grid[nb]
                 if g > 35:
                     grid[nb] = 2
-                    append_e(nb)
+                    dist[nb] = nd
+                    app(nb)
                 elif g == 1:
-                    return total
+                    cand = de + dist[nb]
+                    if cand < best:
+                        best = cand
                 nb = p + W
                 g = grid[nb]
                 if g > 35:
                     grid[nb] = 2
-                    append_e(nb)
+                    dist[nb] = nd
+                    app(nb)
                 elif g == 1:
-                    return total
+                    cand = de + dist[nb]
+                    if cand < best:
+                        best = cand
+            ce, ne = ne, ce
+            ne.clear()
             de += 1
-    return -1
+        else:
+            nd = ds + 2
+            app = ns.append
+            for p in cs:
+                nb = p - 1
+                g = grid[nb]
+                if g > 35:
+                    grid[nb] = 1
+                    dist[nb] = nd
+                    app(nb)
+                elif g == 2:
+                    cand = ds - dist[nb]
+                    if cand < best:
+                        best = cand
+                nb = p + 1
+                g = grid[nb]
+                if g > 35:
+                    grid[nb] = 1
+                    dist[nb] = nd
+                    app(nb)
+                elif g == 2:
+                    cand = ds - dist[nb]
+                    if cand < best:
+                        best = cand
+                nb = p - W
+                g = grid[nb]
+                if g > 35:
+                    grid[nb] = 1
+                    dist[nb] = nd
+                    app(nb)
+                elif g == 2:
+                    cand = ds - dist[nb]
+                    if cand < best:
+                        best = cand
+                nb = p + W
+                g = grid[nb]
+                if g > 35:
+                    grid[nb] = 1
+                    dist[nb] = nd
+                    app(nb)
+                elif g == 2:
+                    cand = ds - dist[nb]
+                    if cand < best:
+                        best = cand
+            cs, ns = ns, cs
+            ns.clear()
+            ds += 1
+    return best if best <= N else -1
 
 
 def main():
